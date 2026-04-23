@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>Filmyco · Armá tu Pack</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #f2efe9; color: #111; }
+    input { outline: none; }
+    input:focus { border-color: #111 !important; }
+
+    /* Pack cards horizontal scroll */
+    .packs-scroll { display: flex; gap: 12px; overflow-x: auto; padding: 4px 20px 12px; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
+    .packs-scroll::-webkit-scrollbar { display: none; }
+    .pack-card { flex: 0 0 200px; scroll-snap-align: start; border: 2px solid #e5e1db; border-radius: 16px; padding: 16px; background: white; cursor: pointer; transition: all .18s; }
+    .pack-card.selected { background: #111; border-color: #111; color: white; }
+    .pack-card.selected .pack-tag { background: #c9a96e; color: #111; }
+    .pack-card.selected .pack-price { color: #c9a96e; }
+    .pack-card.selected .pack-item { color: #ccc; }
+
+    /* Toggle */
+    .toggle { position: relative; display: inline-block; width: 44px; height: 24px; flex-shrink: 0; }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider { position: absolute; cursor: pointer; inset: 0; background: #d1d5db; border-radius: 24px; transition: .2s; }
+    .toggle-slider:before { position: absolute; content: ''; height: 18px; width: 18px; left: 3px; bottom: 3px; background: white; border-radius: 50%; transition: .2s; }
+    input:checked + .toggle-slider { background: #111; }
+    input:checked + .toggle-slider:before { transform: translateX(20px); }
+
+    /* Imanes slider */
+    .imanes-slider { -webkit-appearance: none; width: 100%; height: 6px; border-radius: 3px; outline: none; }
+    .imanes-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%; background: #111; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+    .imanes-slider::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: #111; cursor: pointer; border: none; }
+
+    /* Sticky footer */
+    .sticky-footer { position: fixed; bottom: 0; left: 0; right: 0; background: #111; z-index: 50; }
+
+    /* Sections */
+    .section { background: white; margin: 0 16px 16px; border-radius: 20px; padding: 20px; }
+    .section-title { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #888; margin-bottom: 14px; }
+
+    /* Check rows */
+    .check-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #f5f5f5; cursor: pointer; gap: 12px; }
+    .check-row:last-child { border-bottom: none; }
+    .check-box { width: 22px; height: 22px; border-radius: 6px; border: 2px solid #d1d5db; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all .15s; }
+    .check-box.checked { background: #111; border-color: #111; }
+
+    /* Cuota buttons */
+    .cuota-btn { width: 50px; height: 50px; border-radius: 14px; border: 2px solid #e5e1db; background: white; font-weight: 700; font-size: 15px; cursor: pointer; transition: all .15s; }
+    .cuota-btn.active { background: #111; color: white; border-color: #111; }
+
+    /* Preset buttons */
+    .preset-btn { padding: 8px 14px; border-radius: 10px; border: 2px solid #e5e1db; background: white; font-weight: 700; font-size: 13px; cursor: pointer; transition: all .15s; }
+    .preset-btn.active { background: #111; color: white; border-color: #111; }
+
+    /* Hours buttons */
+    .hour-btn { width: 46px; height: 46px; border-radius: 12px; border: 2px solid #e5e1db; background: white; font-weight: 700; font-size: 14px; cursor: pointer; transition: all .15s; }
+    .hour-btn.active { background: #111; color: white; border-color: #111; }
+
+    /* Service toggle buttons */
+    .svc-btn { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 12px; border: 2px solid #e5e1db; background: white; font-size: 14px; font-weight: 600; cursor: pointer; transition: all .15s; }
+    .svc-btn.active { background: #111; color: white; border-color: #111; }
+
+    @media print { .sticky-footer { display: none; } }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect } = React;
+
+// ─── CONFIG ─────────────────────────────────────────────────────────────────
+const PRESTADOR = { nombre: 'Federico González', dni: '33262087', email: 'info@filmyco.com' };
+const WA_LINK = 'https://wa.me/5491130399573';
+const IG_LINK = 'https://instagram.com/filmyco';
+
+// ─── DATA ────────────────────────────────────────────────────────────────────
+const PACKS = [
+  { id: 'simple',   nombre: 'Pack Simple',   precio: 1100, emoji: '📷', tag: 'Solo Foto',
+    incluye: ['Foto con 1 cámara profesional', 'Preparación de la novia → fin de fiesta'] },
+  { id: 'printy',   nombre: 'Pack Printy',   precio: 1500, emoji: '🖨️', tag: 'Foto + Impresiones',
+    incluye: ['Foto preparación → fin de fiesta', 'Impresión en vivo de foto-imanes 8×10', '150 impresiones microporo satinado'] },
+  { id: 'clasico',  nombre: 'Pack Clásico',  precio: 1950, emoji: '🎬', tag: 'Foto + Video',
+    incluye: ['1 Fotógrafo preparación → fin de fiesta', '1 Videógrafo preparación → fin de fiesta'] },
+  { id: 'completo', nombre: 'Pack Completo', precio: 2400, emoji: '⭐', tag: 'Con Civil',
+    incluye: ['1 Foto + 1 Video en ceremonia civil', '1 Foto + 1 Video preparación → fin de fiesta'] },
+  { id: 'sde',      nombre: 'Same Day Edit', precio: 2650, emoji: '🏆', tag: 'Premium',
+    incluye: ['1 Foto + 1 Video en ceremonia civil', '1 Fotógrafo preparación → fin de fiesta', '2 Videógrafos preparación → fin de fiesta', 'Edición y proyección al final de la fiesta'] },
+];
+
+const AGREGADOS = [
+  { id: 'video',       nombre: 'Video',               precio: 1000, desc: 'Videógrafo cobertura completa' },
+  { id: 'foto_extra',  nombre: 'Fotógrafo Extra',      precio: 300,  desc: 'Segunda cámara en el evento' },
+  { id: 'foto_civil',  nombre: 'Foto Ceremonia Civil', precio: 220,  desc: 'Cobertura del registro civil' },
+  { id: 'same_day',    nombre: 'Same Day Edit',        precio: 360,  desc: 'Edición y proyección al final de la fiesta' },
+  { id: 'video_civil', nombre: 'Video Ceremonia Civil',precio: 200,  desc: 'Filmación del registro civil' },
+];
+
+const EXTRAS = [
+  { id: 'preboda', nombre: 'Preboda',         precio: 150, desc: 'Sesión exterior en lugar a convenir' },
+  { id: 'drone',   nombre: 'Drone',            precio: 70,  desc: 'Tomas aéreas el día de la fiesta' },
+  { id: 'web_inv', nombre: 'Invitación Web',   precio: 70,  desc: 'Invitación digital personalizada' },
+];
+
+const IMANES_BASE_QTY   = 150;
+const IMANES_BASE_PRICE = 550;
+const IMANES_MAX_QTY    = 450;
+const HORA_EXTRA_PRECIO = 50;
+
+const usd = (n) => 'US$ ' + Number(n).toLocaleString('es-AR', { minimumFractionDigits: 0 });
+const calcImanes = (qty) => qty > 0 ? IMANES_BASE_PRICE + Math.max(0, qty - IMANES_BASE_QTY) : 0;
+const calcHorasExtra = (he) => (!he.foto && !he.video) ? 0 : ((he.foto ? 1 : 0) + (he.video ? 1 : 0)) * he.horas * HORA_EXTRA_PRECIO;
+
+// ─── PRESUPUESTO HTML ────────────────────────────────────────────────────────
+function generarPresupuestoHTML({ pack, agregados, extras, imanes, horasExtra, total, cuotas }) {
+  const packObj = PACKS.find(p => p.id === pack);
+  const agItems = [...agregados].map(id => AGREGADOS.find(a => a.id === id)).filter(Boolean);
+  const exItems = [...extras].map(id => EXTRAS.find(e => e.id === id)).filter(Boolean);
+  const costoHE = calcHorasExtra(horasExtra);
+  const precioImanes = imanes.enabled ? calcImanes(imanes.qty) : 0;
+  const monto = cuotas > 1 ? Math.ceil(total / cuotas) : total;
+  const fechaHoy = new Date().toLocaleDateString('es-AR', { day: '2-digit', month: 'long', year: 'numeric' });
+
+  let rows = [
+    packObj ? `<tr><td>${packObj.emoji} ${packObj.nombre}</td><td class="price">${usd(packObj.precio)}</td></tr>` : '',
+    ...agItems.map(i => `<tr><td>+ ${i.nombre}</td><td class="price">${usd(i.precio)}</td></tr>`),
+    ...exItems.map(i => `<tr><td>✦ ${i.nombre}</td><td class="price">${usd(i.precio)}</td></tr>`),
+    imanes.enabled ? `<tr><td>📸 Foto-imanes (${imanes.qty} unidades)</td><td class="price">${usd(precioImanes)}</td></tr>` : '',
+    costoHE > 0 ? `<tr><td>⏱ Horas extra (${horasExtra.horas}h · ${[horasExtra.foto && 'Foto', horasExtra.video && 'Video'].filter(Boolean).join(' + ')})</td><td class="price">${usd(costoHE)}</td></tr>` : '',
+  ].join('');
+
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Presupuesto Filmyco</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{font-family:system-ui,-apple-system,sans-serif;background:#f2efe9;display:flex;justify-content:center;padding:30px 16px;min-height:100vh}
+    .doc{background:white;width:100%;max-width:560px;border-radius:16px;overflow:hidden;box-shadow:0 4px 40px rgba(0,0,0,.12)}
+    .hd{background:#111;color:white;padding:28px 32px}.hd h1{font-size:24px;font-weight:800;letter-spacing:5px}.hd p{color:#888;font-size:11px;letter-spacing:3px;margin-top:4px}
+    .bd{padding:28px 32px}
+    .meta{display:flex;justify-content:space-between;margin-bottom:24px;border-bottom:1px solid #eee;padding-bottom:18px}
+    .meta label{font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:#888;display:block;margin-bottom:4px}.meta p{font-size:13px;font-weight:600;color:#111}
+    .stitle{font-size:10px;text-transform:uppercase;letter-spacing:2px;color:#888;margin-bottom:10px;font-weight:600}
+    table{width:100%;border-collapse:collapse;margin-bottom:18px}
+    td{padding:10px 0;font-size:13px;border-bottom:1px solid #f0f0f0;color:#333}
+    td.price{text-align:right;font-weight:600;color:#111;white-space:nowrap}
+    .total-row td{border-bottom:none;padding-top:12px;font-size:15px;font-weight:700;border-top:2px solid #111}
+    .total-row td.price{font-size:18px}
+    .cuotas-box{background:#f8f5f0;border-radius:12px;padding:16px 20px;display:flex;justify-content:space-between;align-items:center}
+    .cuotas-box .lbl{font-size:10px;color:#888;text-transform:uppercase;letter-spacing:1.5px}.cuotas-box .val{font-size:20px;font-weight:800;color:#111}
+    .ft{border-top:1px solid #eee;padding:16px 32px;display:flex;justify-content:space-between;align-items:center;background:#fafafa}
+    .ft small{color:#aaa;font-size:11px}.ft .brand{font-weight:800;font-size:13px;letter-spacing:3px}
+    .pbtn{display:block;margin:0 32px 24px;background:#111;color:white;border:none;padding:14px;border-radius:12px;cursor:pointer;font-size:14px;font-weight:700;width:calc(100% - 64px);text-align:center}
+    @media print{.pbtn{display:none}body{background:white;padding:0}.doc{box-shadow:none;border-radius:0;max-width:100%}}
+  </style></head><body>
+  <div class="doc">
+    <div class="hd"><h1>FILMYCO</h1><p>FOTO · VIDEO · BODAS</p></div>
+    <div class="bd">
+      <div class="meta">
+        <div><label>Presupuesto</label><p>Cotización personalizada</p></div>
+        <div style="text-align:right"><label>Fecha</label><p>${fechaHoy}</p></div>
+      </div>
+      <p class="stitle">Servicios seleccionados</p>
+      <table>${rows}<tr class="total-row"><td>TOTAL</td><td class="price">${usd(total)}</td></tr></table>
+      <div class="cuotas-box">
+        <div><p class="lbl">Plan de pago</p><p class="val">${cuotas === 1 ? '1 pago de ' + usd(total) : cuotas + ' cuotas de ' + usd(monto)}</p>${cuotas > 1 ? `<p style="font-size:11px;color:#888;margin-top:2px">Total ${usd(total)} · sin interés</p>` : ''}</div>
+        ${cuotas > 1 ? `<div style="text-align:right"><p class="lbl">Por cuota</p><p class="val" style="font-size:26px">${usd(monto)}</p></div>` : ''}
+      </div>
+    </div>
+    <button class="pbtn" onclick="window.print()">🖨️ Guardar como PDF</button>
+    <div class="ft"><small>Válido 30 días · info@filmyco.com</small><span class="brand">FILMYCO</span></div>
+  </div></body></html>`;
+}
+
+// ─── APP ─────────────────────────────────────────────────────────────────────
+function App() {
+  const [packId, setPackId] = useState(null);
+  const [agregados, setAgregados] = useState(new Set());
+  const [extras, setExtras] = useState(new Set());
+  const [imanes, setImanes] = useState({ enabled: false, qty: 150 });
+  const [horasExtra, setHorasExtra] = useState({ foto: false, video: false, horas: 2 });
+  const [cuotas, setCuotas] = useState(1);
+
+  const pack = PACKS.find(p => p.id === packId);
+  const costoHE = calcHorasExtra(horasExtra);
+  const precioImanes = imanes.enabled ? calcImanes(imanes.qty) : 0;
+  const total =
+    (pack?.precio || 0) +
+    [...agregados].reduce((s, id) => s + (AGREGADOS.find(a => a.id === id)?.precio || 0), 0) +
+    [...extras].reduce((s, id) => s + (EXTRAS.find(e => e.id === id)?.precio || 0), 0) +
+    precioImanes + costoHE;
+
+  const montoCuota = total > 0 ? Math.ceil(total / cuotas) : 0;
+  const hayTotal = total > 0;
+
+  const toggleSet = (setter, id) => setter(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s; });
+  const pct = ((imanes.qty - IMANES_BASE_QTY) / (IMANES_MAX_QTY - IMANES_BASE_QTY)) * 100;
+  const hayHE = horasExtra.foto || horasExtra.video;
+
+  const verPresupuesto = () => {
+    const ctx = { pack: packId, agregados, extras, imanes, horasExtra, total, cuotas };
+    const html = generarPresupuestoHTML(ctx);
+    const w = window.open('', '_blank');
+    w.document.write(html);
+    w.document.close();
+  };
+
+  return (
+    <div style={{ paddingBottom: hayTotal ? 110 : 40 }}>
+
+      {/* HEADER */}
+      <div style={{ background: '#111', padding: '20px 20px 18px', marginBottom: 20 }}>
+        <div style={{ fontSize: 22, fontWeight: 900, letterSpacing: 6, color: 'white' }}>FILMYCO</div>
+        <div style={{ fontSize: 12, color: '#888', letterSpacing: 2, marginTop: 2 }}>FOTO · VIDEO · BODAS</div>
+        <div style={{ marginTop: 10, fontSize: 14, color: '#c9a96e', fontWeight: 600 }}>Armá tu pack ideal ✨</div>
+      </div>
+
+      {/* PACKS */}
+      <div style={{ marginBottom: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 20px', marginBottom: 10 }}>
+          <div className="section-title" style={{ margin: 0 }}>Elegí tu pack</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: '#aaa', fontWeight: 600 }}>
+            <span style={{ fontSize: 16 }}>‹</span>
+            <span>deslizá</span>
+            <span style={{ fontSize: 16 }}>›</span>
+          </div>
+        </div>
+        <div className="packs-scroll">
+          {PACKS.map(p => (
+            <div key={p.id} className={`pack-card${packId === p.id ? ' selected' : ''}`} onClick={() => setPackId(p.id === packId ? null : p.id)}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
+                <span style={{ fontSize: 24 }}>{p.emoji}</span>
+                <span className="pack-tag" style={{ fontSize: 10, fontWeight: 700, padding: '3px 8px', borderRadius: 20, background: packId === p.id ? '#c9a96e' : '#f0ede8', color: packId === p.id ? '#111' : '#666' }}>{p.tag}</span>
+              </div>
+              <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 4 }}>{p.nombre}</div>
+              <div className="pack-price" style={{ fontSize: 20, fontWeight: 900, marginBottom: 10, color: packId === p.id ? '#c9a96e' : '#111' }}>{usd(p.precio)}</div>
+              <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 5 }}>
+                {p.incluye.map((item, i) => (
+                  <li key={i} className="pack-item" style={{ fontSize: 11, color: packId === p.id ? '#ccc' : '#777', display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+                    <span style={{ flexShrink: 0, marginTop: 1 }}>·</span>{item}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* AGREGADOS */}
+      <div className="section">
+        <div className="section-title">Servicios adicionales</div>
+        {AGREGADOS.map(item => {
+          const checked = agregados.has(item.id);
+          return (
+            <div key={item.id} className="check-row" onClick={() => toggleSet(setAgregados, item.id)}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div className={`check-box${checked ? ' checked' : ''}`}>
+                  {checked && <svg width="11" height="9" viewBox="0 0 11 9" fill="none"><path d="M1 4.5L4 7.5L10 1" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+                </div>
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 14 }}>{item.nombre}</div>
+                  <div style={{ fontSize: 12, color: '#888', marginTop: 1 }}>{item.desc}</div>
+                </div>
+              </div>
+              <div style={{ fontWeight: 700, fontSize: 14, flexShrink: 0, color: '#111' }}>{usd(item.precio)}</div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* EXTRAS */}
+      <div className="section">
+        <div className="section-title">Extras opcionales</div>
+        {EXTRAS.map(item => {
+          const checked = extras.has(item.id);
+          return (
+            <div key={item.id} className="check-row" onClick={() => toggleSet(setExtras, item.id)}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div className={`check-box${checked ? ' checked' : ''}`}>
+                  {checked && <svg width="11" height="9" viewBox="0 0 11 9" fill="none"><path d="M1 4.5L4 7.5L10 1" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+                </div>
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 14 }}>{item.nombre}</div>
+                  <div style={{ fontSize: 12, color: '#888', marginTop: 1 }}>{item.desc}</div>
+                </div>
+              </div>
+              <div style={{ fontWeight: 700, fontSize: 14, flexShrink: 0, color: '#111' }}>{usd(item.precio)}</div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* IMANES */}
+      <div className="section" style={{ borderLeft: imanes.enabled ? '3px solid #111' : '3px solid transparent', transition: 'border .2s' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: imanes.enabled ? 16 : 0 }}>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 15 }}>📸 Foto-imanes</div>
+            <div style={{ fontSize: 12, color: '#888', marginTop: 2 }}>Base 150 · US$ 550 · +US$ 1 por imán extra</div>
+          </div>
+          <label className="toggle">
+            <input type="checkbox" checked={imanes.enabled} onChange={e => setImanes(v => ({ ...v, enabled: e.target.checked }))} />
+            <span className="toggle-slider"></span>
+          </label>
+        </div>
+        {imanes.enabled && (
+          <div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+              {[150, 200, 250, 300, 350, 400, 450].map(n => (
+                <button key={n} className={`preset-btn${imanes.qty === n ? ' active' : ''}`} onClick={() => setImanes(v => ({ ...v, qty: n }))}>{n}</button>
+              ))}
+            </div>
+            <input type="range" className="imanes-slider" min={IMANES_BASE_QTY} max={IMANES_MAX_QTY} step="10"
+              value={imanes.qty} onChange={e => setImanes(v => ({ ...v, qty: Number(e.target.value) }))}
+              style={{ background: `linear-gradient(to right, #111 ${pct}%, #e5e7eb ${pct}%)` }} />
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#aaa', marginTop: 4, marginBottom: 14 }}>
+              <span>150</span><span>300</span><span>450</span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8f5f0', borderRadius: 12, padding: '12px 16px' }}>
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 14 }}>{imanes.qty} imanes</div>
+                <div style={{ fontSize: 12, color: '#888' }}>{imanes.qty === IMANES_BASE_QTY ? 'Pack base' : `${imanes.qty - IMANES_BASE_QTY} adicionales × US$ 1`}</div>
+              </div>
+              <div style={{ fontWeight: 900, fontSize: 20 }}>{usd(precioImanes)}</div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* HORAS EXTRA */}
+      <div className="section">
+        <div className="section-title">Horas extra post civil</div>
+        <div style={{ fontSize: 12, color: '#888', marginBottom: 14 }}>US$ 50 por hora / por servicio</div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: hayHE ? 16 : 0 }}>
+          <button className={`svc-btn${horasExtra.foto ? ' active' : ''}`} onClick={() => setHorasExtra(h => ({ ...h, foto: !h.foto }))}>
+            📷 Fotógrafo {horasExtra.foto && horasExtra.horas > 0 && <span style={{ color: '#c9a96e', fontSize: 12 }}>{usd(horasExtra.horas * 50)}</span>}
+          </button>
+          <button className={`svc-btn${horasExtra.video ? ' active' : ''}`} onClick={() => setHorasExtra(h => ({ ...h, video: !h.video }))}>
+            🎬 Videógrafo {horasExtra.video && horasExtra.horas > 0 && <span style={{ color: '#c9a96e', fontSize: 12 }}>{usd(horasExtra.horas * 50)}</span>}
+          </button>
+        </div>
+        {hayHE && (
+          <div style={{ background: '#f8f5f0', borderRadius: 14, padding: '14px 16px' }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: '#888', textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 12 }}>Cantidad de horas</div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+              {[2,3,4,5,6,7,8].map(n => (
+                <button key={n} className={`hour-btn${horasExtra.horas === n ? ' active' : ''}`} onClick={() => setHorasExtra(h => ({ ...h, horas: n }))}>{n}h</button>
+              ))}
+            </div>
+            <div style={{ fontWeight: 600, fontSize: 14 }}>Total: <strong>{usd(costoHE)}</strong></div>
+          </div>
+        )}
+      </div>
+
+      {/* CUOTAS */}
+      <div className="section">
+        <div className="section-title">Plan de pago</div>
+        <div style={{ fontSize: 12, color: '#888', marginBottom: 14 }}>Hasta 6 cuotas sin interés</div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {[1,2,3,4,5,6].map(n => (
+            <button key={n} className={`cuota-btn${cuotas === n ? ' active' : ''}`} onClick={() => setCuotas(n)}>{n}x</button>
+          ))}
+        </div>
+        {hayTotal && cuotas > 1 && (
+          <div style={{ marginTop: 14, background: '#f8f5f0', borderRadius: 12, padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ fontSize: 13, color: '#555' }}>{cuotas} cuotas de</div>
+            <div style={{ fontWeight: 900, fontSize: 22 }}>{usd(montoCuota)}</div>
+          </div>
+        )}
+      </div>
+
+      {/* CONTACTO */}
+      <div style={{ margin: '0 16px 32px', background: 'white', borderRadius: 20, overflow: 'hidden' }}>
+        <div style={{ padding: '18px 18px 14px', borderBottom: '1px solid #f0ede8' }}>
+          <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 2, textTransform: 'uppercase', color: '#888', marginBottom: 6 }}>¿Te quedó alguna duda?</div>
+          <p style={{ fontSize: 13, color: '#555', lineHeight: 1.6 }}>Escribinos y armamos todo juntos. Sin compromiso.</p>
+        </div>
+        <div style={{ display: 'flex' }}>
+          <a href={WA_LINK} target="_blank" rel="noopener"
+            style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '16px 12px', background: '#25D366', color: 'white', fontWeight: 700, fontSize: 14, textDecoration: 'none', borderRight: '1px solid rgba(255,255,255,.2)' }}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+            WhatsApp
+          </a>
+          <a href={IG_LINK} target="_blank" rel="noopener"
+            style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '16px 12px', background: '#111', color: 'white', fontWeight: 700, fontSize: 14, textDecoration: 'none' }}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"/></svg>
+            @filmyco
+          </a>
+        </div>
+      </div>
+
+      {/* STICKY FOOTER */}
+      {hayTotal && (
+        <div className="sticky-footer" style={{ padding: '14px 20px 20px', display: 'flex', alignItems: 'center', gap: 14 }}>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 10, color: '#888', textTransform: 'uppercase', letterSpacing: 1.5 }}>Total</div>
+            <div style={{ fontWeight: 900, fontSize: 24, color: 'white', lineHeight: 1.1 }}>{usd(total)}</div>
+            {cuotas > 1 && <div style={{ fontSize: 12, color: '#c9a96e', marginTop: 2 }}>{cuotas}x {usd(montoCuota)}</div>}
+          </div>
+          <button onClick={verPresupuesto} style={{ background: '#c9a96e', color: '#111', border: 'none', borderRadius: 14, padding: '14px 22px', fontWeight: 800, fontSize: 14, cursor: 'pointer', flexShrink: 0, lineHeight: 1.2 }}>
+            Ver<br/>presupuesto
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
